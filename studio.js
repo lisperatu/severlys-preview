@@ -22,8 +22,33 @@
   const sky=signal.create($('#field canvas'));
   const main = $('main'), scene = $('.scene'), menu = $('#chapters');
   const links=all('nav [data-go]');
-  for (const link of links) {
-    $('.links').append(link.cloneNode(true));
+  // The menu lettering and the aurora share the same five points on an arc.
+  const nodes=links.map((_,i)=>[17-2*(i-2)**2,10+i*20]);
+  const strands=$('.arc g');
+  for(let i=-8;i<=8;i++){
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    const bend=i*.44;
+    let d=`M ${-6+bend*3} -18 Q ${3+bend*2} -4 9 10`;
+    for(let j=1;j<nodes.length;j++){
+      const [x,y]=nodes[j];
+      const mid=(nodes[j-1][0]+x)/2+1;
+      const twist=bend*(j%2===0?1:-1);
+      d+=` Q ${mid+twist} ${y-10} ${x} ${y}`;
+    }
+    path.setAttribute('d',d+` Q ${3-bend*2} 104 ${-6-bend*3} 118`);
+    path.setAttribute('opacity',i===0 ? .86 : .34-Math.abs(i)*.029);
+    path.setAttribute('vector-effect','non-scaling-stroke');
+    strands.append(path);
+  }
+  for (const [i,link] of links.entries()) {
+    const button=link.cloneNode(false);
+    const label=document.createElement('span');
+    label.textContent=link.textContent;
+    signal.lettering(label);
+    button.style.setProperty('--node',nodes[i][0]+'%');
+    button.style.setProperty('--delay',i*48+'ms');
+    button.append(label);
+    $('.links').append(button);
     const marker=link.cloneNode(false);
     marker.setAttribute('aria-label',link.textContent);
     marker.title=link.textContent;
@@ -51,7 +76,7 @@
   function animate() {
     cancelAnimationFrame(frame);
     draw();
-    if (playing && !document.hidden && !menu.open) {
+    if (playing && !document.hidden) {
       frame = requestAnimationFrame(tick);
     }
   }
@@ -186,13 +211,19 @@
     const start=pending?.page??current;
     show((start+delta+chapters.length)%chapters.length,delta);
   }
-  $('#menu').onclick=()=>{menu.showModal();animate()};
+  const toggle=$('#menu');
+  toggle.onclick=()=>{
+    toggle.setAttribute('aria-expanded','true');
+    menu.showModal();
+    menu.scrollTop=0;
+  };
   menu.querySelector('.close').onclick=()=>menu.close();
-  menu.addEventListener('close',animate);
+  menu.addEventListener('close',()=>toggle.setAttribute('aria-expanded','false'));
   menu.addEventListener('click',event=>{
-    if(event.target!==menu)return;
-    const r=menu.getBoundingClientRect();
-    if(event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom) menu.close();
+    if(event.target===menu)menu.close();
+  });
+  matchMedia('(min-width:961px)').addEventListener('change',event=>{
+    if(event.matches && menu.open)menu.close();
   });
   all('[data-go]').forEach(button=>button.onclick=()=>{
     if(menu.open)menu.close();
