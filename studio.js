@@ -21,6 +21,9 @@
   let current = -1, frame, last = 0, phase = 0;
   const sky=signal.create($('#field canvas'));
   const main = $('main'), scene = $('.scene'), menu = $('#chapters');
+  const more=$('#more'), overview=$('#overview'), details=$('#details');
+  const dock=$('.dock'), footer=$('footer'), stage=$('.stage');
+  history.scrollRestoration='manual';
   const links=all('nav [data-go]');
   // The menu lettering and the aurora share the same five points on an arc.
   const nodes=links.map((_,i)=>[17-2*(i-2)**2,10+i*20]);
@@ -87,6 +90,7 @@
       passage?.finish();
       document.getAnimations().filter(a=>a instanceof Animation && !('animationName' in a)).forEach(a=>a.finish());
     }
+    position();
     animate();
   }
   function chapterArticle() {
@@ -149,6 +153,7 @@
       next.querySelector('p').textContent=text;
       next.querySelector('.eyebrow').removeAttribute('style');
       passage=null;
+      measure();
       if(pending){
         const {page,direction,save}=pending;
         pending=null;
@@ -167,17 +172,151 @@
     advance(0);
   }
 
+  const reveal=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries){
+      if(!isIntersecting)continue;
+      target.classList.remove('waiting');
+      reveal.unobserve(target);
+    }
+  },{rootMargin:'0px 0px -3% 0px'});
+
+  function loadDetails(){
+    const {label,topics}=readings[chapters[current][0]];
+    more.setAttribute('aria-label','Show details: '+label);
+    details.setAttribute('aria-label',label);
+    $('#continue').setAttribute('aria-label','Next chapter: '+links[(current+1)%links.length].textContent);
+    reveal.disconnect();
+    $('.topics').replaceChildren(...topics.map(([title,copy,example])=>{
+      const topic=document.createElement('section');
+      topic.className='topic waiting';
+      for(const [tag,text] of [['h2',title],['p',copy],['code',example]]){
+        if(!text)continue;
+        const element=document.createElement(tag);
+        element.textContent=text;
+        topic.append(element);
+      }
+      reveal.observe(topic);
+      return topic;
+    }));
+  }
+
+  // Measure once per layout, then move the actual letterforms on scroll.
+  let travel, words, sideBySide;
+  function measure(){
+    const title=main.lastElementChild.querySelector('h1');
+    const size=parseFloat(getComputedStyle(dock).fontSize);
+    const scale=size/parseFloat(getComputedStyle(title).fontSize);
+    travel=Math.max(1,Math.round(details.offsetTop-parseFloat(getComputedStyle(details).scrollMarginTop)));
+    sideBySide=getComputedStyle(title).flexDirection==='row';
+    words=[...title.children].map((el,i)=>({
+      el, scale,
+      x:dock.offsetLeft-main.offsetLeft-title.offsetLeft-el.offsetLeft,
+      y:dock.offsetTop-main.offsetTop-title.offsetTop-el.offsetTop,
+      line:i*size*1.35
+    }));
+    position();
+  }
+
+  function position(){
+    const progress=Math.min(1,Math.max(0,scrollY/travel));
+    const amount=playing?ribbon.smooth(progress):Number(progress>.32);
+    const fade=playing?ribbon.smooth(progress*3.4):amount;
+    const back=playing?ribbon.smooth((progress-.72)/.28):amount;
+    const steps=playing?ribbon.smooth(scrollY/72):Number(scrollY>20);
+    stage.style.setProperty('--fade',fade);
+    stage.style.setProperty('--back',back);
+    stage.style.setProperty('--steps',steps);
+    root.style.setProperty('--depth',playing?ribbon.smooth(progress*2.6):Number(progress>.1));
+    for(const {el,x,y,scale,line} of words){
+      // Let the second word drop clear of the first before it slides left.
+      const wrap=playing && sideBySide;
+      const row=wrap?ribbon.smooth(progress/.42):amount;
+      const across=wrap && line?ribbon.smooth((progress-.38)/.62):amount;
+      const shrink=wrap?ribbon.smooth(progress/.65):amount;
+      el.style.transform=amount?`translate3d(${x*across}px,${y*amount+line*row}px,0) scale(${1+(scale-1)*shrink})`:'';
+    }
+    overview.inert=back===0;
+    footer.inert=steps===1;
+    more.inert=fade===1;
+  }
+
+  // A short pull moves just the arrow. Once committed, the transition runs
+  // on its own clock, independent of the speed and inertia of the gesture.
+  const threshold=32;
+  let motion=0, pull=0, release;
+  function resetPull(){
+    clearTimeout(release);
+    pull=0;
+    more.style.removeProperty('--pull');
+  }
+  function stopMotion(){
+    resetPull();
+    cancelAnimationFrame(motion);
+    motion=0;
+  }
+  function moveToDetails(open,focus=false){
+    stopMotion();
+    const from=scrollY;
+    const duration=open?720:600;
+    const startTime=performance.now();
+    function move(now){
+      const t=playing?Math.min(1,(now-startTime)/duration):1;
+      const to=open?travel:0;
+      scrollTo({top:from+(to-from)*ribbon.smooth(t),behavior:'instant'});
+      position();
+      if(t<1){
+        motion=requestAnimationFrame(move);
+        return;
+      }
+      motion=0;
+      if(focus)(open?details:more).focus({preventScroll:true});
+    }
+    move(startTime);
+  }
+  function atBoundary(delta){
+    return (scrollY<=0 && delta>0) || (Math.abs(scrollY-travel)<=1 && delta<0);
+  }
+  function gesture(distance){
+    clearTimeout(release);
+    pull=distance;
+    if(Math.abs(pull)>=threshold){
+      moveToDetails(pull>0);
+    }else{
+      if(playing)more.style.setProperty('--pull',Math.max(0,pull)*.25+'px');
+      release=setTimeout(resetPull,160);
+    }
+  }
+  overview.onclick=()=>moveToDetails(false,true);
+  more.onclick=()=>moveToDetails(true,true);
+  addEventListener('scroll',()=>{
+    if(scrollY>0 && passage)passage.finish();
+    if(!motion)position();
+  },{passive:true});
+  // Leave the scrollbar and reading column native. Settle a partial drag
+  // only after release, never while the user is moving the thumb.
+  addEventListener('scrollend',()=>{
+    if(!motion && !menu.open && scrollY>0 && scrollY<travel-1)
+      moveToDetails(scrollY>travel/2);
+  });
+  new ResizeObserver(measure).observe(stage);
+
   function show(page,direction=1,save=true) {
+    stopMotion();
     // Complete the current stroke before spelling the last requested title.
     if(passage){
       pending=page===current?null:{page,direction,save};
       return;
     }
-    if (page===current) return;
+    if(page===current){
+      if(scrollY>0)moveToDetails(false);
+      return;
+    }
     const initial=current===-1;
     const outgoing=main.lastElementChild;
+    const inDetails=scrollY>0;
+    if(inDetails)scrollTo({top:0,behavior:'instant'});
     let from;
-    if(playing && !initial){
+    if(playing && !initial && !inDetails){
       for(const animation of outgoing.getAnimations({subtree:true}))animation.cancel();
       from=ribbon.capture(outgoing);
       const box=outgoing.getBoundingClientRect();
@@ -196,7 +335,10 @@
     document.title='Severlys Studio — '+links[page].textContent;
     const next=chapterArticle();
     if(from)weave(outgoing,from,next,direction);
-    else introduce(next,initial);
+    else introduce(next,initial || inDetails);
+    loadDetails();
+    measure();
+    if(details.contains(document.activeElement))more.focus({preventScroll:true});
     if (initial) draw(0,true);
     else animate();
     if (save) history.pushState(null,'','#'+chapters[current][0]);
@@ -230,9 +372,17 @@
     show(+button.dataset.go,+button.dataset.go<current?-1:1);
   });
   $('#next').onclick=()=>step(1);
+  $('#continue').onclick=()=>step(1);
   $('#prev').onclick=()=>step(-1);
   addEventListener('keydown',event=>{
     if(event.altKey || event.ctrlKey || event.metaKey || menu.open)return;
+    if(['Home','End'].includes(event.key))stopMotion();
+    const down=['ArrowDown','PageDown'].includes(event.key);
+    const up=['ArrowUp','PageUp'].includes(event.key);
+    if((down && scrollY<travel-1) || (up && scrollY<=travel+1 && scrollY>0)){
+      event.preventDefault();
+      if(!motion)moveToDetails(down);
+    }
     if(['ArrowLeft','ArrowRight'].includes(event.key)){
       event.preventDefault();
       if(!event.repeat)step(event.key==='ArrowLeft'?-1:1);
@@ -240,33 +390,53 @@
   });
   let sum=0, previousWheel=0, lock=0;
   addEventListener('wheel',event=>{
-    if(event.ctrlKey || menu.open)return;
+    if(event.ctrlKey || menu.open || visualViewport.scale>1)return;
     const horizontal=Math.abs(event.deltaX)>Math.abs(event.deltaY);
-    if(!horizontal && root.scrollHeight>innerHeight+1)return;
+    if(!horizontal){
+      if(motion)event.preventDefault();
+      else if(atBoundary(event.deltaY)){
+        event.preventDefault();
+        gesture(pull+event.deltaY*(event.deltaMode?32:1));
+      }else resetPull();
+      return;
+    }
     event.preventDefault();
     const now=performance.now();
     if(now-previousWheel>170)sum=0;
     else if(now<lock)lock=Math.max(lock,now+155);
     previousWheel=now;
     if(now<lock)return;
-    const delta=(horizontal?event.deltaX:event.deltaY)*(event.deltaMode?32:1);
+    const delta=event.deltaX*(event.deltaMode?32:1);
     sum+=delta;
     if(Math.abs(sum)>38){step(Math.sign(sum));sum=0;lock=now+780}
   },{passive:false});
-  let start;
-  $('.stage').addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true});
-  $('.stage').addEventListener('touchend',e=>{
+  let start, vertical;
+  addEventListener('touchstart',e=>{
+    start=!menu.open && e.touches.length===1?e.touches[0]:null;
+    vertical=false;
+  },{passive:true});
+  addEventListener('touchmove',e=>{
+    if(!start || !e.cancelable || visualViewport.scale>1)return;
+    const dx=start.clientX-e.touches[0].clientX;
+    const dy=start.clientY-e.touches[0].clientY;
+    if(!vertical && Math.abs(dy)>Math.abs(dx) && (motion || atBoundary(dy)))vertical=true;
+    if(!vertical)return;
+    e.preventDefault();
+    if(!motion && atBoundary(dy))gesture(dy);
+  },{passive:false});
+  addEventListener('touchend',e=>{
     if(!start)return;
     const dx=e.changedTouches[0].clientX-start.clientX;
     const dy=e.changedTouches[0].clientY-start.clientY;
-    if(Math.abs(dx)>48 && Math.abs(dx)>1.5*Math.abs(dy))step(dx<0?1:-1);
+    if(!vertical && Math.abs(dx)>48 && Math.abs(dx)>1.5*Math.abs(dy))step(dx<0?1:-1);
+    resetPull();
     start=null;
   });
   addEventListener('pointermove',e=>{
     if(!playing || menu.open)return;
     sky.excite(e.clientX/innerWidth,e.clientY/innerHeight);
   });
-  new ResizeObserver(()=>{passage?.finish();draw()}).observe($('#field'));
+  new ResizeObserver(()=>{passage?.finish();measure();draw()}).observe($('#field'));
   addEventListener('hashchange',readLocation);
   document.addEventListener('visibilitychange',animate);
   reduce.addEventListener('change',syncMotion);
