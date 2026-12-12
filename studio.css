@@ -1,0 +1,140 @@
+@font-face{font-family:Mono;src:url(fonts/JetBrainsMono-Regular.ttf);font-display:swap}
+*{box-sizing:border-box}
+:root{
+  color-scheme:dark;--ink:#efffff;--base:#040b11;--accent:#acff82;--sub:#deedf1;
+  --edge:5.25vw;--ease:cubic-bezier(.18,.8,.18,1);
+  --hair:color-mix(in srgb,var(--ink) 34%,transparent);
+  --muted:color-mix(in srgb,var(--ink) 72%,transparent);
+}
+body,h1,h2,p{margin:0}
+body{font-family:Arial,Helvetica,sans-serif;background:var(--base);color:var(--ink);-webkit-font-smoothing:antialiased}
+button{background:none;border:none;color:inherit;padding:0;font:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:5px}
+svg,img{display:block}
+.stage{min-height:100vh;min-height:100svh;position:relative;display:grid;grid-template-rows:auto 1fr auto;isolation:isolate;overflow:hidden;touch-action:pan-y pinch-zoom}
+.scene,.scene>div{position:absolute;inset:0;pointer-events:none}
+.scene{z-index:-1;overflow:hidden}
+.dust{overflow:hidden}
+.dust i{position:absolute;border-radius:50%;background:var(--ink);animation:twinkle 6s ease-in-out infinite alternate}
+@keyframes twinkle{0%{opacity:.12;transform:translateY(0)}100%{opacity:.75;transform:translateY(-13px)}}
+header,footer{padding-inline:var(--edge);display:flex;align-items:center;justify-content:space-between;position:relative}
+header{padding-top:max(4.8svh,1.75rem,env(safe-area-inset-top));gap:20px}
+.brand,nav,.steps,.positions,.dialog-bar{display:flex;align-items:center}
+.brand{gap:11px;font-weight:600;font-size:1.39rem;letter-spacing:-.06em}
+.brand svg{width:2.05rem;height:2.4rem}
+nav{gap:clamp(2rem,3.4vw,4rem)}
+nav button,.links button{position:relative;color:var(--muted);transition:color .4s ease}
+nav button{min-height:44px;font:400 .875rem Mono,monospace;letter-spacing:-.025em;white-space:nowrap}
+nav button:hover,.links button:hover{color:var(--ink)}
+nav button[aria-current],.links button[aria-current]{color:var(--accent)}
+/* The same open diamond and bright core as the studio mark. */
+:is(nav,.links) button::before,.positions button::after{
+  content:"";position:absolute;top:50%;left:-15px;width:7px;height:7px;
+  border:1px solid currentColor;transform:translate(-50%,-50%) rotate(45deg) scale(.35);
+  background:radial-gradient(currentColor 1.4px,transparent 1.6px);
+  opacity:0;transition:opacity .32s,transform .55s var(--ease);
+}
+:is(nav,.links) button[aria-current]::before,.positions button[aria-current]::after{
+  opacity:1;transform:translate(-50%,-50%) rotate(45deg) scale(1);
+}
+#menu{display:none}
+main{display:grid;align-items:center;margin:0 8.15vw;padding:3.25rem 0;position:relative}
+article{grid-area:1/1;min-width:0}
+.eyebrow{font:400 .8125rem/1.5 Mono,monospace}
+.eyebrow{text-transform:uppercase}
+.eyebrow{display:flex;align-items:center;gap:14px;letter-spacing:.12em;margin-bottom:clamp(1.5rem,4svh,3rem)}
+h1 em{color:var(--accent)}
+p{color:var(--sub);line-height:1.55;letter-spacing:-.015em}
+footer{justify-content:center;padding-bottom:max(4svh,1.5rem,env(safe-area-inset-bottom))}
+.steps{gap:8px;color:var(--sub)}
+.steps button{display:grid;place-items:center;position:relative;height:48px;width:46px}
+.steps svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.4;transition:transform .4s var(--ease),color .3s}
+.positions button{width:clamp(30px,2.4vw,40px);color:var(--muted)}
+.positions button::before{
+  content:"";width:1px;height:10px;background:currentColor;opacity:.8;
+  transition:opacity .25s,transform .45s var(--ease);
+}
+.positions button::after{left:50%;width:10px;height:10px;filter:drop-shadow(0 0 5px currentColor)}
+.positions button[aria-current]{color:var(--accent)}
+.positions button[aria-current]::before{opacity:0;transform:scaleY(.1)}
+@media(hover:hover){
+  .steps button:hover{color:var(--accent)}
+  #prev:hover svg{transform:translateX(-3px)}
+  #next:hover svg{transform:translateX(3px)}
+  .positions button:not([aria-current]):hover::before{opacity:1;transform:scaleY(1.55)}
+}
+[data-paused] *,[data-paused] *::after,[data-paused] *::before,body:has(dialog[open]) .stage *{
+  animation-play-state:paused!important;transition:none!important
+}
+#field{display:block;background:radial-gradient(ellipse at 50% 87%,#062529,transparent 62%),linear-gradient(#050911,#041115)}
+#field canvas{display:block;width:100%;height:100%}
+.shade{display:block;background:linear-gradient(0deg,#030912f7,#0309128a 9%,transparent 18%),radial-gradient(ellipse at 50% 46%,#050d14cc 8%,#050d1466 33%,transparent 64%)}
+main{text-align:center;padding-bottom:12svh}
+h1{display:flex;align-items:center;justify-content:center;gap:.54em;font:400 min(5.6vw,10.4svh)/1 sans-serif;text-transform:uppercase;margin:0}
+h1 :is(span,em){position:relative;display:block;height:1em;font:inherit;letter-spacing:0;padding:0}
+h1 :is(span,em):has(svg){-webkit-text-fill-color:transparent;white-space:nowrap}
+h1 svg{position:absolute;inset:0;width:100%;height:100%}
+[data-detail] h1{font-size:min(5.1vw,9svh)}
+p{margin:4.5svh auto 0;max-width:min(32em,60vw);text-shadow:0 1px 6px var(--base);font-size:clamp(1.05rem,1.31vw,1.38rem);text-wrap:balance}
+.eyebrow{justify-content:center;color:var(--accent);margin-bottom:4.4svh;letter-spacing:.19em}
+.eyebrow:before, .eyebrow:after{content:"+";width:auto;height:auto;background:none}
+.brand{font:400 1.28rem Mono;letter-spacing:-.055em;text-transform:lowercase}
+.brand svg{color:var(--accent)}
+.dust{opacity:.58}
+h1 em, .eyebrow, .brand svg{transition:color 1s ease}
+/* Mobile chapter menu */
+dialog{background:#050e16f5;color:var(--ink);border:1px solid #d9ffff22;border-radius:5px;width:min(26rem,90vw);padding:1.25rem 1.6rem;max-height:90svh;overscroll-behavior:contain}
+dialog::backdrop{background:#050505aa;backdrop-filter:blur(14px)}
+.dialog-bar{justify-content:space-between;margin-bottom:1.3rem}
+h2{font:400 .8125rem Mono,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.close{width:44px;height:44px;font-size:1.65rem;margin-right:-12px}
+.links button{display:block;width:100%;padding:1rem 0 1rem 1.75rem;text-align:left;font:400 1.1rem Mono,monospace}
+.links button::before{left:7px}
+
+@media(max-width:960px){
+  nav{display:none}
+  #menu{display:grid;place-content:center;width:42px;height:44px;margin-right:-8px}
+  header{gap:10px}
+  main{margin:0 6vw}
+}
+@media(max-width:740px) and (orientation:portrait),(max-aspect-ratio:4/5){
+  :root{--edge:6vw}
+  header{padding-top:max(1.15rem,env(safe-area-inset-top))}
+  .brand{font-size:1.15rem;gap:7px}
+  .brand svg{width:26px}
+  .steps{gap:0}
+  .positions button{width:clamp(32px,10vw,44px)}
+  footer{padding-bottom:max(1.35rem,env(safe-area-inset-bottom))}
+  .eyebrow{gap:10px;font-size:.75rem;letter-spacing:.075em;margin-bottom:1.1rem}
+  p{margin-top:1.45rem;font-size:clamp(1rem,4vw,1.24rem);line-height:1.45}
+  main{align-items:center;padding:0 0 7svh}
+  h1,[data-detail] h1{font-size:min(10vw,8svh);flex-direction:column;gap:.35em}
+  .eyebrow{letter-spacing:.075em;margin-bottom:3.5svh;gap:8px}
+  h1 svg{stroke-width:5.3}
+  .brand{font-size:1.08rem}
+  [data-detail] h1{font-size:min(9.3vw,7svh)}
+  p{max-width:24em}
+  .shade{background:linear-gradient(0deg,#030912ed,transparent 15%,transparent 25%,#03091277 40%,transparent 65%)}
+  [data-detail] main{padding-bottom:11svh}
+}
+@media(max-height:560px) and (orientation:landscape){
+  header{padding-top:12px}footer{padding-bottom:12px}
+  main{padding:18px 0}
+  .eyebrow{margin-bottom:14px;font-size:.75rem}
+  h1,[data-detail] h1{font-size:min(5vw,9svh)}
+  p{margin-top:18px;font-size:1rem;line-height:1.35}
+}
+@media (orientation:portrait) and (max-height:740px){
+  [data-detail] .eyebrow{margin-bottom:.8rem}
+  [data-detail] p{margin-top:1rem;line-height:1.4}
+  main{padding:0 0 5svh}
+}
+@media (orientation:portrait) and (max-height:610px){
+  header{padding-top:max(.6rem,env(safe-area-inset-top))}
+  footer{padding-bottom:max(.6rem,env(safe-area-inset-bottom))}
+  .eyebrow{letter-spacing:0;gap:7px}
+}
+@media (orientation:portrait) and (max-height:740px){
+  [data-detail] main{padding:0 0 9svh}
+  [data-detail] .shade{background:linear-gradient(0deg,#030912e6,transparent 16%,transparent 19%,#030912bd 31%,transparent 54%)}
+}

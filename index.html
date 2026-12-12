@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#040b11">
+  <meta name="description" content="Severlys Studio designs and builds applications, complex software systems, and AI integrations.">
+  <title>Severlys Studio</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="signal.js"></script>
+  <script defer src="studio.js"></script>
+</head>
+<body>
+  <div class="stage">
+    <div class="scene" aria-hidden="true">
+      <div id="field"><canvas></canvas></div>
+      <div class="dust"></div>
+      <div class="shade"></div>
+    </div>
+
+    <header>
+      <button class="brand" aria-label="Severlys Studio home" data-go="0">
+        <svg viewBox="0 0 40 46" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="miter">
+          <path d="M20 0V5M6 13H12M28 13H34M20 5 28 13 20 21 12 13ZM20 21V46M5 39 20 24 35 39M10 44 20 34 30 44M2 32 13 21M38 32 27 21"/>
+        </g><path d="M20 10 23 13 20 16 17 13Z" fill="currentColor"/></svg>
+        Severlys
+      </button>
+      <nav aria-label="Chapters">
+        <button data-go="0">Studio</button>
+        <button data-go="1">Applications</button>
+        <button data-go="2">AI &amp; MCP</button>
+        <button data-go="3">Systems</button>
+        <button data-go="4">Toolkit</button>
+      </nav>
+      <button id="menu" aria-haspopup="dialog" aria-label="Open chapter menu"><svg width="24" height="24" aria-hidden="true"><path d="M1 8H23M7 16H23" stroke="currentColor" stroke-width="1.6"/></svg></button>
+    </header>
+    <main aria-live="polite" aria-atomic="true">
+      <article>
+        <div class="eyebrow">Software design &amp; engineering</div>
+        <h1><span>Severlys</span> <em>Studio</em></h1>
+        <p>We design and build web, desktop, and mobile apps with 20+ years of software engineering experience.</p>
+      </article>
+    </main>
+    <footer>
+      <div class="steps" role="group" aria-label="Chapter navigation">
+        <button id="prev" aria-label="Previous chapter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4-9 8 9 8"/></svg></button>
+        <div class="positions"></div>
+        <button id="next" aria-label="Next chapter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 9 8-9 8"/></svg></button>
+      </div>
+    </footer>
+  </div>
+  <dialog id="chapters" aria-label="Chapters">
+    <div class="dialog-bar"><h2>Chapters</h2><button class="close" aria-label="Close menu">×</button></div>
+    <div class="links"></div>
+  </dialog>
+</body>
+</html>
