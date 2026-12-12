@@ -17,6 +17,7 @@
   ];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let playing = !reduce.matches;
+  let passage=null, pending=null;
   let current = -1, frame, last = 0, phase = 0;
   const sky=signal.create($('#field canvas'));
   const main = $('main'), scene = $('.scene'), menu = $('#chapters');
@@ -43,6 +44,7 @@
     const dt = Math.min(time - last,50);
     phase += dt * .00038;
     draw(dt);
+    passage?.advance(dt);
     last = time;
     frame = requestAnimationFrame(tick);
   }
@@ -57,52 +59,107 @@
     playing = !reduce.matches;
     root.toggleAttribute('data-paused',!playing);
     if (!playing) {
+      passage?.finish();
       document.getAnimations().filter(a=>a instanceof Animation && !('animationName' in a)).forEach(a=>a.finish());
     }
     animate();
   }
-  function enter(direction,initial) {
+  function chapterArticle() {
     const [,label,a,b,text] = chapters[current];
-    const next = document.createElement('article');
-    next.innerHTML = '<div class="eyebrow"></div><h1><span></span> <em></em></h1><p></p>';
-    [label,a,b,text].forEach((value,i)=>next.querySelectorAll('.eyebrow,span,em,p')[i].textContent=value);
-    next.querySelectorAll('h1 span,h1 em').forEach(signal.lettering);
-    const outgoing=main.lastElementChild;
-    if(playing && !initial && outgoing?.animate){
-      outgoing.setAttribute('aria-hidden','true');
-      outgoing.style.pointerEvents='none';
-      main.replaceChildren(outgoing,next);
-      const exit=outgoing.animate([
-        {opacity:1,transform:'translateX(0)'},
-        {opacity:0,transform:'translateX('+(-40*direction)+'px)'}
-      ],{duration:220,easing:'ease-in',fill:'forwards'});
-      exit.onfinish=()=>outgoing.remove();
-    } else main.replaceChildren(next);
-    if (!playing || !next.animate) return;
-    const easing = 'cubic-bezier(.17,.84,.19,1)';
-    const parts = next.querySelectorAll('.eyebrow,span,em,p');
-    parts.forEach((el,i)=>{
-      const distance = [26,62,48,34][i] * direction;
-      const cut = direction>0?'inset(-40% 42% -40% -25%)':'inset(-40% -25% -40% 42%)';
-      el.animate([
-        {opacity:0,transform:`translate3d(${distance}px,0,0)`,clipPath:cut},
-        {opacity:1,transform:'none',clipPath:'inset(-40% -25% -40% -25%)'}
-      ],{duration:810,delay:(initial?0:180)+i*45,easing,fill:'backwards'});
-    });
-    if(initial) scene.animate([{opacity:.18},{opacity:1}],{duration:600,easing});
+    const article = document.createElement('article');
+    article.innerHTML = '<div class="eyebrow"></div><h1><span></span> <em></em></h1><p></p>';
+    const parts = article.querySelectorAll('.eyebrow,span,em,p');
+    [label,a,b,text].forEach((value,i)=>parts[i].textContent=value);
+    article.querySelectorAll('h1 span,h1 em').forEach(signal.lettering);
+    return article;
   }
+
+  function introduce(next,initial) {
+    main.replaceChildren(next);
+    if(!initial || !playing)return;
+    next.querySelectorAll('.eyebrow,h1,p').forEach((el,i)=>{
+      el.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],
+        {duration:730,delay:i*65,easing:'cubic-bezier(.19,.8,.22,1)',fill:'backwards'});
+    });
+    scene.animate([{opacity:.25},{opacity:1}],{duration:680,easing:'ease-out'});
+  }
+
+  // Give the paragraph a much smaller version of the wave in the heading.
+  function copyWave(article,direction){
+    const p=article.querySelector('p');
+    const words=p.textContent.split(' ');
+    p.replaceChildren();
+    const spans=words.map((word,i)=>{
+      const span=document.createElement('span');
+      span.textContent=word;
+      span.style.display='inline-block';
+      if(i)p.append(' ');
+      p.append(span);
+      return span;
+    });
+    const label=article.querySelector('.eyebrow');
+    return t=>{
+      const amount=ribbon.smooth(t);
+      label.style.opacity=amount;
+      label.style.transform='translateY('+(1-amount)*-6+'px)';
+      for(let i=0;i<spans.length;i++){
+        const phase=direction*(i/Math.max(1,spans.length-1)-.5);
+        const a=ribbon.smooth(t-phase*.39);
+        spans[i].style.opacity=a;
+        spans[i].style.transform='translateY('+(1-a)*9+'px)';
+      }
+    };
+  }
+
+  function weave(outgoing,from,next,direction) {
+    main.append(next);
+    const transition=ribbon.create(from,ribbon.capture(next),direction);
+    const fadeOut=copyWave(outgoing,direction);
+    const fadeIn=copyWave(next,-direction);
+    const text=chapters[current][4];
+    let elapsed=0;
+    function finish(){
+      transition.close();
+      outgoing.remove();
+      next.querySelector('p').textContent=text;
+      next.querySelector('.eyebrow').removeAttribute('style');
+      passage=null;
+      if(pending){
+        const {page,direction,save}=pending;
+        pending=null;
+        queueMicrotask(()=>show(page,direction,save));
+      }
+    }
+    function advance(dt){
+      elapsed+=dt*(pending?2.6:1);
+      const t=Math.min(1,elapsed/880);
+      transition.paint(t);
+      fadeOut((.46-t)/.33);
+      fadeIn((t-.425)/.4);
+      if(t===1)finish();
+    }
+    passage={advance,finish};
+    advance(0);
+  }
+
   function show(page,direction=1,save=true) {
+    // Complete the current stroke before spelling the last requested title.
+    if(passage){
+      pending=page===current?null:{page,direction,save};
+      return;
+    }
     if (page===current) return;
     const initial=current===-1;
-    // Freeze the leaving chapter before the next chapter changes the heading size.
+    const outgoing=main.lastElementChild;
+    let from;
     if(playing && !initial){
-      const old=main.lastElementChild;
-      const title=old.querySelector("h1");
-      title.style.fontSize=getComputedStyle(title).fontSize;
-      old.style.top=old.offsetTop+"px";
-      old.style.width=old.offsetWidth+"px";
-      old.style.position="absolute";
-      old.style.left="0";
+      for(const animation of outgoing.getAnimations({subtree:true}))animation.cancel();
+      from=ribbon.capture(outgoing);
+      const box=outgoing.getBoundingClientRect();
+      outgoing.setAttribute('aria-hidden','true');
+      outgoing.style.cssText=`position:fixed;inset:auto;left:${box.left}px;top:${box.top}px;width:${box.width}px;pointer-events:none;--accent:${from.color}`;
+
+      from.title.style.fontSize=getComputedStyle(from.title).fontSize;
     }
     current=page;
     root.toggleAttribute('data-detail',page!==0);
@@ -112,10 +169,12 @@
       else button.removeAttribute('aria-current');
     });
     document.title='Severlys Studio — '+links[page].textContent;
-    enter(direction,initial);
+    const next=chapterArticle();
+    if(from)weave(outgoing,from,next,direction);
+    else introduce(next,initial);
     if (initial) draw(0,true);
     else animate();
-    if (save) location.hash = chapters[current][0];
+    if (save) history.pushState(null,'','#'+chapters[current][0]);
   }
   function readLocation() {
     // Accept earlier links that included a concept prefix.
@@ -124,7 +183,8 @@
     show(Math.max(0,page),page<current?-1:1,false);
   }
   function step(delta) {
-    show((current+delta+chapters.length)%chapters.length,delta);
+    const start=pending?.page??current;
+    show((start+delta+chapters.length)%chapters.length,delta);
   }
   $('#menu').onclick=()=>{menu.showModal();animate()};
   menu.querySelector('.close').onclick=()=>menu.close();
@@ -175,7 +235,7 @@
     if(!playing || menu.open)return;
     sky.excite(e.clientX/innerWidth,e.clientY/innerHeight);
   });
-  new ResizeObserver(()=>draw()).observe($('#field'));
+  new ResizeObserver(()=>{passage?.finish();draw()}).observe($('#field'));
   addEventListener('hashchange',readLocation);
   document.addEventListener('visibilitychange',animate);
   reduce.addEventListener('change',syncMotion);
