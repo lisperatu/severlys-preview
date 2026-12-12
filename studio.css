@@ -90,7 +90,6 @@ body:has(dialog[open]) :is(main,footer,#menu),body:has(dialog[open])>canvas{opac
   width:48px;height:48px;place-content:center;
   -webkit-tap-highlight-color:transparent
 }
-#menu svg,.close svg{width:31px;height:31px;fill:none;stroke:currentColor;stroke-width:1.4}
 .spark{stroke:var(--accent)}
 dialog{
   position:fixed;inset:0;margin:0;padding:0;border:0;
