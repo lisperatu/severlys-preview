@@ -210,7 +210,7 @@ dialog[open]{
 
 /* The browser scrolls the reading column under a stationary sky and masthead. */
 :root{
-  --dock-top:max(8rem,23svh);--reading-top:var(--dock-top);
+  --dock-top:max(6.5rem,17.5svh);--reading-top:var(--dock-top);
   --fade:0;--depth:0;
   scrollbar-color:color-mix(in srgb,var(--accent) 55%,var(--base)) var(--base);
   overscroll-behavior-x:none;
@@ -220,7 +220,7 @@ body{touch-action:pan-y pinch-zoom;overflow-anchor:none}
   content:"";position:absolute;inset:0;z-index:-1;opacity:var(--depth);
 }
 .stage::before{background:linear-gradient(var(--base) 0 max(5rem,10svh),transparent max(7rem,15svh))}
-.scene::after{z-index:0;background:linear-gradient(100deg,#040b1126,#040b11cf 45%,#040b11eb)}
+.scene::after{z-index:0;background:linear-gradient(95deg,#040b110d,#040b1166 12%,#040b11de 25%,#040b11ed 69%,#040b1140)}
 body:has(dialog[open]) :is(.stage::before,.scene::after){opacity:0}
 header,.intro,footer{pointer-events:auto}
 .intro:has(#more[inert]),footer[inert]{pointer-events:none}
@@ -242,12 +242,13 @@ h1 :is(span,em){transform-origin:top left}
   #continue:hover svg{transform:translateX(3px)}
 }
 .dock{
-  position:absolute;top:var(--dock-top);left:var(--edge);font-size:clamp(24px,3.4vw,64px);
-  padding-top:calc(2.35em + 1.5rem);opacity:var(--back,0)
+  --vertical:1;
+  position:absolute;top:var(--dock-top);bottom:8svh;left:calc(12vw - 36px);
+  font-size:min(3.6vw,4.7svh,60px);opacity:var(--back,0)
 }
-#overview{pointer-events:auto;margin-left:-12px}
+#overview{pointer-events:auto}
 #details{
-  position:relative;margin:0 var(--edge) 0 46%;outline:none;scroll-margin-top:var(--reading-top);
+  position:relative;margin:0 16% 0 23%;outline:none;scroll-margin-top:var(--reading-top);
   min-height:calc(100dvh - var(--reading-top));padding-bottom:max(6svh,2rem,env(safe-area-inset-bottom));
   display:flex;flex-direction:column;justify-content:space-between;gap:clamp(2rem,7svh,6rem);
 }
@@ -272,7 +273,7 @@ h1 :is(span,em){transform-origin:top left}
   letter-spacing:-.04em;text-wrap:balance;
 }
 .topic p{
-  margin-top:.9rem;max-width:55ch;font-size:clamp(1rem,1.2vw,1.35rem);
+  margin-top:.9rem;max-width:64ch;font-size:clamp(1rem,1.32vw,1.4rem);
   line-height:1.62;color:#c1d4db;text-wrap:pretty;
 }
 .topic code{
@@ -287,12 +288,12 @@ h1 :is(span,em){transform-origin:top left}
   }
   .stage::before{background:linear-gradient(var(--base) calc(var(--reading-top) - 2rem),transparent var(--reading-top))}
   .scene::after{background:linear-gradient(105deg,#040b11ae,#040b11f0 65%,#040b11c7)}
-  .dock{font-size:1.1875rem;padding:0;right:var(--edge);display:flex;justify-content:flex-end}
-  #overview{margin-right:-12px}
+  .dock{--vertical:0;font-size:1.1875rem;inset:var(--dock-top) var(--edge) auto;display:flex;justify-content:flex-end}
+  #overview{margin-inline:-12px}
   #details{margin-inline:var(--edge)}
   .topics{--gutter:clamp(2rem,7vw,3.5rem)}
   .topic::after,.topic:not(:last-child)::before{top:.92rem}
-  .topic p{line-height:1.55}
+  .topic p{max-width:55ch;font-size:clamp(1rem,1.2vw,1.35rem);line-height:1.55}
   .topic h2{font-size:clamp(1.45rem,4vw,2rem)}
 }
 @media(max-width:740px) and (orientation:portrait),(max-aspect-ratio:4/5){

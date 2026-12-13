@@ -107,7 +107,7 @@
     main.replaceChildren(next);
     if(!initial || !playing)return;
     next.querySelectorAll('.eyebrow,h1,p').forEach((el,i)=>{
-      el.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],
+      el.animate([{opacity:0,translate:'0 9px'},{opacity:1,translate:'0 0'}],
         {duration:730,delay:i*65,easing:'cubic-bezier(.19,.8,.22,1)',fill:'backwards'});
     });
     scene.animate([{opacity:.25},{opacity:1}],{duration:680,easing:'ease-out'});
@@ -201,19 +201,54 @@
   }
 
   // Measure once per layout, then move the actual letterforms on scroll.
-  let travel, words, sideBySide;
+  let travel, placeTitle;
   function measure(){
     const title=main.lastElementChild.querySelector('h1');
-    const size=parseFloat(getComputedStyle(dock).fontSize);
+    const dockStyle=getComputedStyle(dock);
+    const size=parseFloat(dockStyle.fontSize);
     const scale=size/parseFloat(getComputedStyle(title).fontSize);
+    const left=dock.offsetLeft-main.offsetLeft-title.offsetLeft;
+    const top=dock.offsetTop-main.offsetTop-title.offsetTop;
+    const expanded=travel && scrollY>=travel-1;
     travel=Math.max(1,Math.round(details.offsetTop-parseFloat(getComputedStyle(details).scrollMarginTop)));
-    sideBySide=getComputedStyle(title).flexDirection==='row';
-    words=[...title.children].map((el,i)=>({
-      el, scale,
-      x:dock.offsetLeft-main.offsetLeft-title.offsetLeft-el.offsetLeft,
-      y:dock.offsetTop-main.offsetTop-title.offsetTop-el.offsetTop,
-      line:i*size*1.35
-    }));
+    if(expanded && !motion && scrollY<travel-1)scrollTo(0,travel);
+
+    if(dockStyle.getPropertyValue('--vertical')==='1'){
+      // Turn the whole line around its center. Fit the longest titles in the
+      // space below the chevron, including on short laptop screens.
+      const [first,last]=title.children;
+      const length=last.offsetLeft+last.offsetWidth-first.offsetLeft;
+      const inset=overview.offsetHeight+size;
+      const available=dock.offsetHeight-inset;
+      const ratio=Math.min(scale,available/length);
+      const x=left+(dock.offsetWidth-title.offsetWidth)/2;
+      const y=top+inset+(available-title.offsetHeight)/2;
+      for(const word of title.children)word.style.transform='';
+      placeTitle=(progress,amount)=>{
+        const turn=playing?ribbon.smooth((progress-.12)/.7):amount;
+        const shrink=playing?ribbon.smooth(progress/.45):amount;
+        const across=playing?ribbon.smooth(progress/.78):amount;
+        const down=playing?ribbon.smooth((progress-.24)/.74):amount;
+        title.style.transform=amount?
+          `translate3d(${x*across}px,${y*down}px,0) rotate(${-90*turn}deg) scale(${1+(ratio-1)*shrink})`:'';
+      };
+    }else{
+      title.style.transform='';
+      const sideBySide=getComputedStyle(title).flexDirection==='row';
+      const words=[...title.children].map((el,i)=>({
+        el, x:left-el.offsetLeft, y:top-el.offsetTop, line:i*size*1.35
+      }));
+      placeTitle=(progress,amount)=>{
+        // On small screens the words stack in the upper corner.
+        const wrap=playing && sideBySide;
+        const row=wrap?ribbon.smooth(progress/.42):amount;
+        const shrink=wrap?ribbon.smooth(progress/.65):amount;
+        for(const {el,x,y,line} of words){
+          const across=wrap && line?ribbon.smooth((progress-.38)/.62):amount;
+          el.style.transform=amount?`translate3d(${x*across}px,${y*amount+line*row}px,0) scale(${1+(scale-1)*shrink})`:'';
+        }
+      };
+    }
     position();
   }
 
@@ -227,14 +262,7 @@
     stage.style.setProperty('--back',back);
     stage.style.setProperty('--steps',steps);
     root.style.setProperty('--depth',playing?ribbon.smooth(progress*2.6):Number(progress>.1));
-    for(const {el,x,y,scale,line} of words){
-      // Let the second word drop clear of the first before it slides left.
-      const wrap=playing && sideBySide;
-      const row=wrap?ribbon.smooth(progress/.42):amount;
-      const across=wrap && line?ribbon.smooth((progress-.38)/.62):amount;
-      const shrink=wrap?ribbon.smooth(progress/.65):amount;
-      el.style.transform=amount?`translate3d(${x*across}px,${y*amount+line*row}px,0) scale(${1+(scale-1)*shrink})`:'';
-    }
+    placeTitle(progress,amount);
     overview.inert=back===0;
     footer.inert=steps===1;
     more.inert=fade===1;
