@@ -74,15 +74,18 @@ const signal = (() => {
       cursor.targetY=y;
       cursor.energy=Math.min(1,cursor.energy+.24);
     }
-    function resize() {
-      const dpr=Math.min(2,window.devicePixelRatio);
+    function resize(settled) {
       const width=canvas.clientWidth, height=canvas.clientHeight;
+      // Draw a sharper frame once the wave settles. Keep the same samples
+      // at both resolutions so switching density doesn't move the beams.
+      const budget=settled?5200000:1600000;
+      const dpr=Math.min(2,window.devicePixelRatio,Math.sqrt(budget/(width*height)));
       if(w===width && h===height && ratio===dpr)return;
       w=width;h=height;ratio=dpr;
       canvas.width=w*ratio;canvas.height=h*ratio;
       ctx.setTransform(ratio,0,0,ratio,0,0);
-      light.width=Math.min(640,Math.ceil(w*ratio));
-      light.height=Math.min(340,Math.ceil(h*ratio));
+      light.width=Math.min(640,Math.ceil(w*devicePixelRatio));
+      light.height=Math.min(340,Math.ceil(h*devicePixelRatio));
       colorsKey=null;
       ridge=new Float32Array(light.width+1);
       twist=new Float32Array(light.width+1);
@@ -119,14 +122,14 @@ const signal = (() => {
       offset=driftStart+(driftEnd-driftStart)*f;
       return offset;
     }
-    function paint(t,section,dt,instant) {
-      resize();
+    function paint(t,section,dt,instant,settled) {
+      resize(settled);
       if(!w||!h)return;
       const drift=t+transition(section,dt,instant);
       cursor.x+=(cursor.target-cursor.x)*(1-exp(-dt/155));
       cursor.y+=(cursor.targetY-cursor.y)*(1-exp(-dt/160));
       cursor.level+=(cursor.energy-cursor.level)*(1-exp(-dt/180));
-      cursor.energy*=exp(-dt/920);
+      cursor.energy*=exp(-dt/560);
       const mobile=w<=740 && w<=h || w/h<=.8;
 
       const width=light.width,height=light.height;

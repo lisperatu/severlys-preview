@@ -49,7 +49,7 @@ const ribbon = (() => {
     const ctx=canvas.getContext('2d');
     const width=innerWidth;
     const height=innerHeight;
-    const dpr=Math.min(2,devicePixelRatio);
+    const dpr=Math.min(1.5,devicePixelRatio);
     const amp=Math.min(width*.044,height*.055,64);
     const top=Math.min(from.box.top,to.box.top)-amp*1.7;
     const bottom=Math.max(from.box.bottom,to.box.bottom)+amp*1.7;

@@ -18,7 +18,8 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let playing = !reduce.matches;
   let passage=null, pending=null;
-  let current = -1, frame, last = 0, phase = 0;
+  let current = -1, phase = 0;
+  let frame=0, lastTick=0, lastPaint=0, activeUntil=0;
   const sky=signal.create($('#field canvas'));
   const main = $('main'), scene = $('.scene'), menu = $('#chapters');
   const more=$('#more'), overview=$('#overview'), details=$('#details');
@@ -62,25 +63,49 @@
   for (let i = 0; i < 100; i++) {
     const star = document.createElement('i');
     const size = i%7 ? 1 : 2;
-    star.style.cssText = `left:${(i*61.8)%100}%;top:${(i*i*3.14)%78}%;width:${size}px;height:${size}px;animation-delay:-${i*.7}s`;
+    star.style.cssText = `left:${(i*61.8)%100}%;top:${(i*i*3.14)%78}%;width:${size}px;height:${size}px;opacity:${.14+(i*17%61)/100}`;
     $('.dust').append(star);
   }
-  function draw(dt=0,instant=!playing) {
-    sky.paint(phase,current,dt,instant);
+  function draw(dt=0,instant=!playing,settled=instant) {
+    sky.paint(phase,current,dt,instant,settled);
   }
+  // Idle drift uses the last canvas frame. Only interaction and chapter
+  // changes need fresh geometry. The title ribbon keeps its own frame rate.
   function tick(time) {
-    const dt = Math.min(time - last,50);
-    phase += dt * .00038;
-    draw(dt);
-    passage?.advance(dt);
-    last = time;
-    frame = requestAnimationFrame(tick);
+    frame=0;
+    if(scene.hasAttribute('data-still'))return;
+    const remaining=activeUntil-time;
+    const interval=passage?1000/15:remaining<900?1000/12:1000/30;
+    const elapsed=time-lastPaint;
+    if(elapsed>=interval-1 || remaining<=0){
+      phase+=elapsed*.00038*ribbon.smooth(remaining/900);
+      draw(elapsed,remaining<=0);
+      lastPaint=time;
+    }
+    passage?.advance(Math.max(0,time-lastTick));
+    lastTick=time;
+    if(passage || remaining>0)frame=requestAnimationFrame(tick);
   }
-  function animate() {
-    cancelAnimationFrame(frame);
-    draw();
-    if (playing && !document.hidden) {
-      frame = requestAnimationFrame(tick);
+  function wake(duration){
+    if(scene.hasAttribute('data-still'))return;
+    const now=performance.now();
+    activeUntil=Math.max(activeUntil,now+duration);
+    if(!frame){
+      lastTick=lastPaint=now;
+      frame=requestAnimationFrame(tick);
+    }
+  }
+  function syncScene(){
+    const still=!playing || document.hidden || scrollY>0;
+    if(scene.hasAttribute('data-still')===still)return;
+    scene.toggleAttribute('data-still',still);
+    if(still){
+      const active=!!frame;
+      cancelAnimationFrame(frame);
+      frame=0;
+      if(active && !document.hidden)draw(0,true,!playing);
+    }else{
+      wake(1700);
     }
   }
   function syncMotion() {
@@ -90,8 +115,7 @@
       passage?.finish();
       document.getAnimations().filter(a=>a instanceof Animation && !('animationName' in a)).forEach(a=>a.finish());
     }
-    position();
-    animate();
+    position(true);
   }
   function chapterArticle() {
     const [,label,a,b,text] = chapters[current];
@@ -201,7 +225,7 @@
   }
 
   // Measure once per layout, then move the actual letterforms on scroll.
-  let travel, placeTitle;
+  let travel, placeTitle, lastProgress;
   function measure(){
     const title=main.lastElementChild.querySelector('h1');
     const dockStyle=getComputedStyle(dock);
@@ -211,7 +235,7 @@
     const top=dock.offsetTop-main.offsetTop-title.offsetTop;
     const expanded=travel && scrollY>=travel-1;
     travel=Math.max(1,Math.round(details.offsetTop-parseFloat(getComputedStyle(details).scrollMarginTop)));
-    if(expanded && !motion && scrollY<travel-1)scrollTo(0,travel);
+    if(expanded && !motion && touchOrigin===null && scrollY<travel-1)scrollTo(0,travel);
 
     if(dockStyle.getPropertyValue('--vertical')==='1'){
       // Turn the whole line around its center. Fit the longest titles in the
@@ -249,11 +273,14 @@
         }
       };
     }
-    position();
+    position(true);
   }
 
-  function position(){
+  function position(force=false){
     const progress=Math.min(1,Math.max(0,scrollY/travel));
+    syncScene();
+    if(!force && progress===lastProgress)return;
+    lastProgress=progress;
     const amount=playing?ribbon.smooth(progress):Number(progress>.32);
     const fade=playing?ribbon.smooth(progress*3.4):amount;
     const back=playing?ribbon.smooth((progress-.72)/.28):amount;
@@ -272,12 +299,15 @@
   // on its own clock, independent of the speed and inertia of the gesture.
   const threshold=32;
   let motion=0, pull=0, release;
+  let start=null, touchOrigin=null, vertical=false, settleTimer;
   function resetPull(){
     clearTimeout(release);
     pull=0;
     more.style.removeProperty('--pull');
   }
   function stopMotion(){
+    clearTimeout(settleTimer);
+    touchOrigin=null;
     resetPull();
     cancelAnimationFrame(motion);
     motion=0;
@@ -285,10 +315,11 @@
   function moveToDetails(open,focus=false){
     stopMotion();
     const from=scrollY;
-    const duration=open?720:600;
+    const distance=Math.abs((open?travel:0)-from);
+    const duration=(open?720:600)*Math.min(1,Math.sqrt(distance/travel));
     const startTime=performance.now();
     function move(now){
-      const t=playing?Math.min(1,(now-startTime)/duration):1;
+      const t=playing && duration?Math.min(1,(now-startTime)/duration):1;
       const to=open?travel:0;
       scrollTo({top:from+(to-from)*ribbon.smooth(t),behavior:'instant'});
       position();
@@ -301,8 +332,8 @@
     }
     move(startTime);
   }
-  function atBoundary(delta){
-    return (scrollY<=0 && delta>0) || (Math.abs(scrollY-travel)<=1 && delta<0);
+  function atBoundary(delta,y=scrollY){
+    return (y<=0 && delta>0) || (Math.abs(y-travel)<=1 && delta<0);
   }
   function gesture(distance){
     clearTimeout(release);
@@ -319,13 +350,26 @@
   addEventListener('scroll',()=>{
     if(scrollY>0 && passage)passage.finish();
     if(!motion)position();
+    if(!start && touchOrigin!==null){
+      clearTimeout(settleTimer);
+      if(!('onscrollend' in window))scheduleSettle();
+    }
   },{passive:true});
-  // Leave the scrollbar and reading column native. Settle a partial drag
-  // only after release, never while the user is moving the thumb.
-  addEventListener('scrollend',()=>{
-    if(!motion && !menu.open && scrollY>0 && scrollY<travel-1)
-      moveToDetails(scrollY>travel/2);
-  });
+  // Let a native swipe finish before settling. Returning from the reading
+  // column should continue upward even if the title is still near its dock.
+  function settle(){
+    if(start || motion || menu.open || visualViewport.scale>1)return;
+    const origin=touchOrigin;
+    touchOrigin=null;
+    if(scrollY<=1 || scrollY>=travel-1)return;
+    const returning=origin!==null && origin>scrollY && travel-scrollY>=threshold;
+    moveToDetails(!returning && scrollY>travel/2);
+  }
+  function scheduleSettle(){
+    clearTimeout(settleTimer);
+    settleTimer=setTimeout(settle,150);
+  }
+  addEventListener('scrollend',settle);
   new ResizeObserver(measure).observe(stage);
 
   function show(page,direction=1,save=true) {
@@ -367,8 +411,8 @@
     loadDetails();
     measure();
     if(details.contains(document.activeElement))more.focus({preventScroll:true});
-    if (initial) draw(0,true);
-    else animate();
+    if(initial || !playing)draw(0,true,!playing);
+    wake(1700);
     if (save) history.pushState(null,'','#'+chapters[current][0]);
   }
   function readLocation() {
@@ -438,19 +482,20 @@
     sum+=delta;
     if(Math.abs(sum)>38){step(Math.sign(sum));sum=0;lock=now+780}
   },{passive:false});
-  let start, vertical;
   addEventListener('touchstart',e=>{
+    stopMotion();
     start=!menu.open && e.touches.length===1?e.touches[0]:null;
+    if(start)touchOrigin=scrollY;
     vertical=false;
   },{passive:true});
   addEventListener('touchmove',e=>{
     if(!start || !e.cancelable || visualViewport.scale>1)return;
     const dx=start.clientX-e.touches[0].clientX;
     const dy=start.clientY-e.touches[0].clientY;
-    if(!vertical && Math.abs(dy)>Math.abs(dx) && (motion || atBoundary(dy)))vertical=true;
+    if(!vertical && Math.abs(dy)>Math.abs(dx) && atBoundary(dy,touchOrigin))vertical=true;
     if(!vertical)return;
     e.preventDefault();
-    if(!motion && atBoundary(dy))gesture(dy);
+    if(touchOrigin!==null && atBoundary(dy,touchOrigin))gesture(dy);
   },{passive:false});
   addEventListener('touchend',e=>{
     if(!start)return;
@@ -459,15 +504,26 @@
     if(!vertical && Math.abs(dx)>48 && Math.abs(dx)>1.5*Math.abs(dy))step(dx<0?1:-1);
     resetPull();
     start=null;
+    if(touchOrigin!==null && (!('onscrollend' in window) || scrollY===touchOrigin))scheduleSettle();
+  });
+  addEventListener('touchcancel',()=>{
+    start=null;
+    resetPull();
+    if(touchOrigin!==null)scheduleSettle();
   });
   addEventListener('pointermove',e=>{
-    if(!playing || menu.open)return;
+    if(!playing || menu.open || scrollY>0 || e.pointerType==='touch')return;
     sky.excite(e.clientX/innerWidth,e.clientY/innerHeight);
+    wake(2200);
   });
-  new ResizeObserver(()=>{passage?.finish();measure();draw()}).observe($('#field'));
+  new ResizeObserver(()=>{
+    passage?.finish();
+    measure();
+    draw(0,!playing,!frame);
+  }).observe($('#field'));
   addEventListener('hashchange',readLocation);
-  document.addEventListener('visibilitychange',animate);
+  document.addEventListener('visibilitychange',syncScene);
   reduce.addEventListener('change',syncMotion);
+  root.toggleAttribute('data-paused',!playing);
   readLocation();
-  syncMotion();
 })();
